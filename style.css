@@ -177,3 +177,4 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-s
 .setup{max-width:480px;margin:max(24px,8vh) auto 0;display:grid;gap:14px}.setup h1{font-size:26px}.setup p{color:#52657f;line-height:1.5;margin:0}.setup input{font-size:16px;min-height:48px}.setup .primary{min-height:50px}#linkError{color:#a23737}#linkError:empty{display:none}
 .offline{color:#a23737;margin-bottom:12px;font-size:14px}
 [hidden]{display:none!important}
+.capital{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.capital>div{flex:1 1 130px;padding:10px 12px;border-radius:12px;background:#f2f6fc}.capital small,.capital b{display:block}.capital b{font-size:15px;font-variant-numeric:tabular-nums}.capital .gain{color:#17633f}p.capital{font-size:14px}

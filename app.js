@@ -56,6 +56,16 @@ function openingFor(account, selected) {
  if(period(today())<selected || (account.created && account.created>lastDay)) return null;
  return balanceThrough(data,account,lastDay);
 }
+// Money moved into or out of a stock account keeps its capital up to date.
+const flow=(state,name)=>state.transactions.filter(t=>t.date.slice(0,10)<=today()).reduce((n,t)=>n+(t.kind!=='Pengeluaran'&&t.dst===name?t.amount:0)-(t.kind!=='Pemasukan'&&t.src===name?t.amount:0),0);
+const capital=(state,a)=>a.modalBase===undefined?null:a.modalBase+flow(state,a.name);
+function capitalView(a){
+ if(a.kind!=='Saham')return '';
+ const m=capital(data,a);
+ if(m===null||m<=0)return '<p class="capital muted">Isi modal lewat Edit saldo untuk melihat untung/rugi.</p>';
+ const gain=a.balance-m,pct=(Math.abs(gain)/m*100).toLocaleString('id-ID',{maximumFractionDigits:1});
+ return '<div class="capital"><div><small>Modal</small><b>'+rp(m)+'</b></div><div><small>'+(gain<0?'Rugi sementara':'Untung sementara')+'</small><b class="'+(gain<0?'expense':'gain')+'">'+(gain<0?'−':'+')+rp(Math.abs(gain))+' ('+pct+'%)</b></div></div>';
+}
 function editsLeft(account) {
  return Math.max(0,3-(account.changes || []).filter(e=>!e.legacy && period(e.day)===period(today())).length);
 }
@@ -69,7 +79,7 @@ function accept(o){serverDay=o.today;scanError=o.scanError;scanned=o.scanned;doc
 async function load(){accept(await call('load'))}
 const START_IDS=['awal-gajian','awal-topup','awal-lupa'];
 let endpoint='save';
-const canStart=()=>data.accounts.some(a=>!a.removed&&a.kind!=='Saham') && (data.setup!=='done' || data.transactions.some(t=>START_IDS.includes(t.id)&&period(t.date)===period(today())) && data.accounts.every(a=>!a.changes?.length) && Date.parse(today())-Date.parse(data.importFrom)<=7*864e5);
+const canStart=()=>data.accounts.some(a=>!a.removed&&a.kind!=='Saham') && (data.setup!=='done' || data.transactions.some(t=>START_IDS.includes(t.id)&&period(t.date)===period(today())) && data.accounts.every(a=>a.kind==='Saham'||!a.changes?.length) && Date.parse(today())-Date.parse(data.importFrom)<=7*864e5);
 function startCard(){
  if(!canStart())return '';
  const done=data.setup==='done';
@@ -224,8 +234,8 @@ function render(){if(!data)return;const m=calc();$('month').value=month;$('title
  if(page==='Rekening')html='<div class="tiles">'+(m.accounts.map(a=>{
    const opening=openingFor(a,month), left=editsLeft(a);
    return '<article class="card account"><span class="tag">'+esc(a.kind)+'</span><h2 class="hint">'+esc(a.name)+'</h2>'+
-     '<div class="tileValue">'+rp(a.balance)+'</div><small>Saldo awal periode '+(opening===null?'—':rp(opening))+'</small>'+
-     '<div class="account-footer"><button class="primary edit-balance" data-act="reconcile:'+data.accounts.findIndex(x=>x.name===a.name)+'" '+(left?'':'disabled')+'>Edit saldo</button>'+
+     '<div class="tileValue">'+rp(a.balance)+'</div><small>Saldo awal periode '+(opening===null?'—':rp(opening))+'</small>'+capitalView(a)+
+     '<div class="account-footer"><button class="primary edit-balance" data-act="reconcile:'+data.accounts.findIndex(x=>x.name===a.name)+'" '+(left||a.kind==='Saham'?'':'disabled')+'>Edit saldo</button>'+
      '<small>Sisa '+left+' dari 3 edit</small></div></article>';
  }).join('')||empty('Belum ada rekening. Pilih Tambah rekening untuk mulai.'))+'</div>';
  if(page==='Anggaran')html='<article class="card">'+title('Anggaran per kategori','▤','<div class="budget-actions">'+budgetSortControl()+button('＋ Anggaran','budget','primary')+'</div>')+(sortedBudgets(m).map(({name:c,limit:lim,spent:v})=>{return '<div class="budgetRow"><div class="row"><b>'+esc(c)+'</b>'+button('Atur','budgetCat:'+encodeURIComponent(c))+'</div>'+meter(lim?v/lim:0,v>lim?'#bd7568':palette[1])+''+budgetCaption(v,lim)+'</div>'}).join('')||empty('Belum ada anggaran untuk periode ini.'))+'</article>';
@@ -307,6 +317,13 @@ function action(s){if(!data)return;if(pages.includes(s)){archive=false;go(s);ret
  }
  if(key==='reconcile'){
    const account=data.accounts[Number(arg)];
+   if(account.kind==='Saham'){
+    const left=editsLeft(account),now=capital(data,account);
+    return dialog('Edit '+account.name,
+     (left?input('Nilai sekarang (Rp)','actual','number',balanceThrough(data,account,today()),'required min="0" max="9999999999999"')+'<small>Nilai semua saham sekarang, ditambah cash RDN.</small>':'<p class="muted">Nilai sekarang sudah diedit 3 kali di periode ini.</p>')+
+     input('Modal (Rp)','modal','number',now===null?'':Math.max(0,now),'min="0" max="9999999999999"')+'<small>Total uang yang kamu setor. Transfer ke atau dari '+esc(account.name)+' setelah ini mengubah modal otomatis.</small>',
+     (d,v)=>{const a=d.accounts[Number(arg)];if(left)changeBalance(d,a,Number(v.actual));if(v.modal==='')delete a.modalBase;else a.modalBase=Number(v.modal)-flow(d,a.name)});
+   }
    if(!editsLeft(account))return;
    dialog('Edit saldo '+account.name,(EDIT_SALDO_HELP?'<p class="muted">'+esc(EDIT_SALDO_HELP)+'</p>':'')+
      input('Saldo (Rp)','actual','number',balanceThrough(data,account,today()),'required step="1"'),
